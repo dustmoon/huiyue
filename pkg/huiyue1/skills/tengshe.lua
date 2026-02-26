@@ -1,4 +1,4 @@
--- 腾蛇：出牌阶段限一次，你可以亮出牌堆上的一张牌，如果是红色，你摸两张牌，并对自己造成一点伤害；如果是黑色，你可以弃置任一其他角色一张牌。
+-- 腾蛇：出牌阶段限一次，你可以进行一次判定，如果是红色，你摸两张牌，并对自己造成一点伤害；如果是黑色，你可以弃置任一其他角色一张牌。
 
 local hui__tengshe = fk.CreateSkill{
     name = "hui__tengshe",
@@ -6,8 +6,8 @@ local hui__tengshe = fk.CreateSkill{
 
 Fk:loadTranslationTable{
     ["hui__tengshe"] = "腾蛇",
-    [":hui__tengshe"] = "出牌阶段限一次，你可以亮出牌堆上的一张牌，如果是红色，你摸两张牌，并对自己造成一点伤害；如果是黑色，你可以弃置任一其他角色一张牌。",
-    ["#hui__tengshe-choose"] = "腾蛇：你可以亮出牌堆顶的一张牌，若为红色，摸两张牌并自损；若为黑色，弃置一名角色一张牌",
+    [":hui__tengshe"] = "出牌阶段限一次，你可以进行一次判定，如果是红色，你摸两张牌，并对自己造成一点伤害；如果是黑色，你可以弃置任一其他角色一张牌。",
+    ["#hui__tengshe-choose"] = "腾蛇：你可以进行一次判定，若为红色，摸两张牌并自损；若为黑色，弃置一名角色一张牌",
     ["#hui__tengshe-target"] = "腾蛇：选择一名其他角色",
     ["#hui__tengshe-discard"] = "腾蛇：选择要弃置的牌",
     ["$hui__tengshe1"] = "腾蛇乘风，纵横天地！",
@@ -22,19 +22,26 @@ hui__tengshe:addEffect("active", {
     on_use = function(self, room, effect)
         local player = effect.from
 
-        -- 亮出牌堆顶的一张牌
-        local cardId = room:getNCards(1)[1]
-        local card = Fk:getCardById(cardId)
+        -- 进行判定
+        local judge = {
+            who = player,
+            pattern = {
+                [".|.|red"] = {"good"},
+                ["else"] = {"bad"},
+            },
+            reason = hui__tengshe.name,
+        }
+        room:judge(judge) ---@cast judge JudgeData
 
-        -- 显示这张牌给所有玩家
-        room:revealCards{cardId, reason = hui__tengshe.name}
+        -- 显示判定牌给所有玩家
+        room:showCards({judge.card}, player)
 
         -- 判断花色颜色
-        local color = card.color
+        local color = judge.card.color
 
         if color == Card.Red then
             -- 红色：摸两张牌，对自己造成一点伤害
-            room:broadcastSkillInvoke(hui__tengshe.name, 1)
+            player:broadcastSkillInvoke(hui__tengshe.name, 1)
 
             -- 摸两张牌
             player:drawCards(2, hui__tengshe.name)
@@ -43,7 +50,7 @@ hui__tengshe:addEffect("active", {
             room:loseHp(player, 1, hui__tengshe.name)
         else
             -- 黑色：弃置任一其他角色一张牌
-            room:broadcastSkillInvoke(hui__tengshe.name, 2)
+            player:broadcastSkillInvoke(hui__tengshe.name, 2)
 
             -- 选择目标
             local tos = room:askToChoosePlayers(player, {
@@ -60,12 +67,11 @@ hui__tengshe:addEffect("active", {
                 if to and not to.dead and not to:isKongcheng() then
                     -- 选择要弃置的牌
                     local cards = room:askToChooseCards(player, {
-                        min_num = 1,
-                        max_num = 1,
-                        player = to,
-                        pattern = ".|.|.|.|.|hand,equip,judge",
+                        target = to,
+                        flag = "hej",
                         skill_name = hui__tengshe.name,
-                        prompt = "#hui__tengshe-discard::" .. to.id,
+                        min = 1,
+                        max = 1,
                     })
 
                     if #cards > 0 then
